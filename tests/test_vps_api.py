@@ -8,7 +8,11 @@ tmp = tempfile.TemporaryDirectory()
 os.environ["GUIA_DB"] = tmp.name + "/test.sqlite3"
 os.environ["GUIA_PREFIX"] = ""
 os.environ["GUIA_ORIGIN"] = "https://test.invalid"
-os.environ["GUIA_EXAM_KEY"] = json.dumps([0]*20)
+from pathlib import Path
+bank=[{"q":f"Pregunta ficticia {i}","o":["A","B","C","D"],"a":0} for i in range(60)]
+Path(tmp.name+"/bank.json").write_text(json.dumps(bank))
+os.environ["GUIA_EXAM_BANK"]=tmp.name+"/bank.json"
+os.environ["GUIA_MINI_KEY"]=json.dumps([0]*18)
 
 from fastapi.testclient import TestClient
 from server.app import app, REQUIRED, db, password_hash
@@ -30,20 +34,38 @@ class Integration(unittest.TestCase):
             self.assertEqual(post("/exam",{"answers":[0]*20}).status_code,403)
             self.assertEqual(post("/activity",{"module_index":1,"activity_id":"mini"}).status_code,403)
             self.assertEqual(post("/activity",{"module_index":0,"activity_id":"fake"}).status_code,400)
+            self.assertEqual(post("/activity",{"module_index":0,"activity_id":"mini","answer":1}).status_code,400)
+            self.assertEqual(post("/activity",{"module_index":0,"activity_id":"mini"}).status_code,400)
             for i in range(18):
                 for a in REQUIRED[str(i)]:
-                    response=post("/activity",{"module_index":i,"activity_id":a})
+                    response=post("/activity",{"module_index":i,"activity_id":a,"answer":0})
                     self.assertEqual(response.status_code,200,response.text)
             self.assertEqual(len(c.get("/progress").json()["completed_modules"]),18)
-            failed=post("/exam",{"answers":[0]*15+[1]*5}).json()
+            def form():
+                f=c.get("/exam/form").json()
+                self.assertEqual(len(f["questions"]),20)
+                self.assertEqual(len({q["q"] for q in f["questions"]}),20)
+                self.assertTrue(all(set(q)=={"q","o"} for q in f["questions"]))
+                self.assertEqual(c.get("/exam/form").json(),f)
+                return f,[q["o"].index("A") for q in f["questions"]]
+            f,key=form()
+            self.assertEqual(post("/exam",{"form_id":"incorrecto","answers":key}).status_code,409)
+            failed=post("/exam",{"form_id":f["form_id"],"answers":key[:15]+[(x+1)%4 for x in key[15:]]}).json()
             self.assertEqual(failed["score"],75)
             self.assertFalse(failed["approved"])
             self.assertIsNone(failed["certificate"])
-            passed=post("/exam",{"answers":[0]*16+[1]*4}).json()
+            self.assertEqual(c.get("/exam/form").status_code,429)
+            self.assertEqual(post("/exam",{"form_id":f["form_id"],"answers":key}).status_code,429)
+            with db() as conn:
+                conn.execute("UPDATE attempts SET created_at='2000-01-01T00:00:00+00:00'")
+            f2,key=form()
+            self.assertNotEqual(f["form_id"],f2["form_id"])
+            passed=post("/exam",{"form_id":f2["form_id"],"answers":key[:16]+[(x+1)%4 for x in key[16:]]}).json()
             self.assertEqual(passed["score"],80)
             self.assertTrue(passed["approved"])
             folio=passed["certificate"]["folio"]
-            self.assertEqual(post("/exam",{"answers":[0]*20}).json()["certificate"]["folio"],folio)
+            self.assertEqual(post("/exam",{"answers":[0]*20}).status_code,409)
+            self.assertEqual(c.get("/progress").json()["certificate"]["folio"],folio)
             self.assertEqual(c.get("/verify",params={"folio":folio}).json()["full_name"],body["full_name"])
             self.assertEqual(c.get("/verify",params={"folio":"NO-EXISTE"}).status_code,404)
             self.assertEqual(post("/logout",{}).status_code,200)
