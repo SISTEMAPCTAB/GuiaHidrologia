@@ -1,0 +1,11 @@
+[Unit]
+Description=Respaldo diario de Guia Hidrologia
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+RandomizedDelaySec=300
+Unit=guia-backup.service
+
+[Install]
+WantedBy=timers.target
