@@ -26,6 +26,7 @@ jobs:
         run: |
           python -m compileall -q server
           python -m unittest discover -s tests -p test_vps_api.py -v
+          python -m unittest discover -s tests -p test_vps_operations.py -v
       - name: Validar sintaxis JavaScript
         run: |
           for f in config.js js/cloud.js js/analytics.js js/pwa.js admin/admin.js service-worker.js; do
@@ -98,3 +99,28 @@ jobs:
           path: browser-*.png
           if-no-files-found: ignore
           retention-days: 7
+
+  package:
+    needs: [test, browser]
+    if: github.ref == 'refs/heads/migracion-vps-ga4'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generar paquete verificable
+        run: |
+          mkdir -p dist
+          python server/build_package.py dist/guia-hidrologia.tar.gz
+          cd dist
+          sha256sum guia-hidrologia.tar.gz > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guia-hidrologia-vps-candidato
+          path: dist/
+          retention-days: 14
