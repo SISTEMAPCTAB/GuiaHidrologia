@@ -1,0 +1,56 @@
+name: Pruebas aisladas de la guía VPS
+on:
+  push:
+    branches: [migracion-vps-ga4]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.ref == 'refs/heads/migracion-vps-ga4'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar dependencias de pruebas
+        run: python -m pip install -r server/requirements.txt httpx
+      - name: Validar Python y API con datos ficticios
+        run: |
+          python -m compileall -q server
+          python -m unittest discover -s tests -p test_vps_api.py -v
+      - name: Validar sintaxis JavaScript
+        run: |
+          for f in config.js js/cloud.js js/analytics.js js/pwa.js admin/admin.js service-worker.js; do
+            node --check "$f"
+          done
+          python - <<'PY'
+          import re, pathlib, subprocess, tempfile
+          for name in ('index.html','admin/index.html','verificar/index.html'):
+              for script in re.findall(r'<script\b[^>]*>(.*?)</script>',pathlib.Path(name).read_text(encoding='utf-8'),re.S|re.I):
+                  if script.strip():
+                      with tempfile.NamedTemporaryFile(suffix='.js',mode='w',encoding='utf-8') as f:
+                          f.write(script); f.flush()
+                          subprocess.run(['node','--check',f.name],check=True)
+          PY
+      - name: Comprobar aislamiento y configuración
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          sw=Path('service-worker.js').read_text()
+          assert 'self.registration.scope' in sw
+          assert 'k.startsWith(FAMILY)' in sw
+          for route in ('./api/','./admin/','./verificar/'):
+              assert route in sw
+          for path in ('index.html','js/cloud.js','admin/index.html','admin/admin.js','verificar/index.html','config.js'):
+              s=Path(path).read_text().lower()
+              assert 'supabase.createclient' not in s and '@supabase/supabase-js' not in s and 'supabase_anon_key' not in s, path
+          print('Comprobaciones estáticas completadas')
+          PY
