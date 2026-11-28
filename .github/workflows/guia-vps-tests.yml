@@ -54,3 +54,47 @@ jobs:
               assert 'supabase.createclient' not in s and '@supabase/supabase-js' not in s and 'supabase_anon_key' not in s, path
           print('Comprobaciones estáticas completadas')
           PY
+
+  browser:
+    if: github.ref == 'refs/heads/migracion-vps-ga4'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar navegador de prueba
+        run: |
+          python -m pip install -r server/requirements.txt playwright
+          python -m playwright install --with-deps chromium
+      - name: Servidor HTTPS aislado y pruebas
+        run: |
+          set -eu
+          TMP=$(mktemp -d)
+          mkdir -p "$TMP/public"
+          cp index.html config.js manifest.webmanifest service-worker.js favicon.ico "$TMP/public/"
+          cp -r js images icons admin verificar "$TMP/public/"
+          export GUIA_TEST_PUBLIC="$TMP/public"
+          export GUIA_DB="$TMP/test.sqlite3"
+          export GUIA_PREFIX=/guia-hidrologia
+          export GUIA_ORIGIN=https://localhost:8765
+          export GUIA_EXAM_KEY='[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]'
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$TMP/key.pem" -out "$TMP/cert.pem" -days 1 -subj /CN=localhost
+          python -m uvicorn tests.browser_server:app --host 127.0.0.1 --port 8765 --ssl-keyfile "$TMP/key.pem" --ssl-certfile "$TMP/cert.pem" > "$TMP/server.log" 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true; rm -rf "$TMP"' EXIT
+          for i in $(seq 1 30); do
+            if curl -kfsS https://localhost:8765/guia-hidrologia/api/health; then break; fi
+            sleep 1
+          done
+          python -m unittest discover -s tests -p test_browser_vps.py -v || { cat "$TMP/server.log"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-guia-pruebas
+          path: browser-*.png
+          if-no-files-found: ignore
+          retention-days: 7
