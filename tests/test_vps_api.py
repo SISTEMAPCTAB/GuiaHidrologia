@@ -47,7 +47,10 @@ class Integration(unittest.TestCase):
                 self.assertEqual(len({q["q"] for q in f["questions"]}),20)
                 self.assertTrue(all(set(q)=={"q","o"} for q in f["questions"]))
                 self.assertEqual(c.get("/exam/form").json(),f)
-                return f,[q["o"].index("A") for q in f["questions"]]
+                key=[q["o"].index("A") for q in f["questions"]]
+                self.assertEqual([key.count(i) for i in range(4)],[5,5,5,5])
+                self.assertFalse(any(key[i]==key[i+1]==key[i+2] for i in range(18)))
+                return f,key
             f,key=form()
             self.assertEqual(post("/exam",{"form_id":"incorrecto","answers":key}).status_code,409)
             failed=post("/exam",{"form_id":f["form_id"],"answers":key[:15]+[(x+1)%4 for x in key[15:]]}).json()
