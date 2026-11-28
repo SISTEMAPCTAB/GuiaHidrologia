@@ -197,9 +197,16 @@ def exam_form(req:Request):
         else:
             rng=secrets.SystemRandom()
             questions=[]
-            for q in rng.sample(private_bank(),20):
-                order=list(range(4)); rng.shuffle(order)
-                questions.append({"q":q["q"],"o":[q["o"][j] for j in order],"a":order.index(q["a"])})
+            positions=[0,1,2,3]*5
+            while True:
+                rng.shuffle(positions)
+                if not any(positions[i]==positions[i+1]==positions[i+2] for i in range(18)):
+                    break
+            for q,pos in zip(rng.sample(private_bank(),20),positions):
+                order=[j for j in range(4) if j!=q["a"]]
+                rng.shuffle(order)
+                order.insert(pos,q["a"])
+                questions.append({"q":q["q"],"o":[q["o"][j] for j in order],"a":pos})
             form_id=secrets.token_urlsafe(24)
             c.execute("INSERT OR REPLACE INTO exam_forms VALUES(?,?,?,?)",(uid,form_id,json.dumps(questions,ensure_ascii=False),int(time.time())))
         return {"form_id":form_id,"questions":[{"q":q["q"],"o":q["o"]} for q in questions]}
