@@ -498,6 +498,7 @@ img{content-visibility:auto}
   <div>
    <img src="images/img_01.webp" alt="Logo de la Asociación Mexicana de Hidráulica Sección Tabasco" class="hero-logo" decoding="async">
    <div class="actions">
+    <button class="btn-primary" onclick="guestAccess()">Consultar guía sin registro</button>
     <button class="btn-primary" onclick="showLogin()">Ingresar con cuenta</button>
     <button class="btn-secondary" onclick="showRegister()">Crear cuenta</button>
     <button class="btn-secondary" id="installAppBtn" hidden>Instalar aplicación</button>
@@ -1180,7 +1181,7 @@ function resetFinalEvaluation(){
 
 function gradeFinalEvaluation(){
  if(typeof window.gradeFinalEvaluationCloud==="function") return window.gradeFinalEvaluationCloud();
- alert("La evaluación oficial requiere conexión con Supabase.");
+ alert("La evaluación oficial requiere conexión con el servidor propio.");
 }
 
 /* MODULES */
@@ -1705,16 +1706,16 @@ ${casesHTML()}
 <div class="actions"><button class="btn-green" onclick="showCertificate()">Ver constancia</button><button class="btn-blue" onclick="renderModule(modules.length-2)">Ir a evaluación</button></div>`}
 ];
 
-/* AUTH AND APP — servidor/Supabase únicamente */
+/* AUTH AND APP — servidor/el servidor propio únicamente */
 let __amhMemoryProgress={done:[]};
 function getUsers(){return []}
-function setUsers(){throw new Error("El almacenamiento local fue deshabilitado. La plataforma requiere Supabase.")}
+function setUsers(){throw new Error("El almacenamiento local fue deshabilitado. La plataforma requiere el servidor propio.")}
 function getProgress(){return __amhMemoryProgress}
 function setProgress(p){__amhMemoryProgress=p||{done:[]}}
 function platformRequired(){
  document.getElementById("hero").classList.add("hidden");
  const a=document.getElementById("authArea");a.classList.remove("hidden");
- a.innerHTML=`<h2>Plataforma no conectada</h2><div class="warn"><b>Base de datos no configurada o scripts de plataforma no disponibles.</b><br>Esta versión no guarda usuarios ni avances en el navegador. Verifica <code>config.js</code>, <code>js/cloud.js</code> y la configuración de Supabase.</div><button class="btn-light" onclick="location.reload()">Reintentar</button>`;
+ a.innerHTML=`<h2>Plataforma no conectada</h2><div class="warn"><b>Base de datos no configurada o scripts de plataforma no disponibles.</b><br>Esta versión no guarda usuarios ni avances en el navegador. Verifica <code>config.js</code>, <code>js/cloud.js</code> y la configuración de el servidor propio.</div><button class="btn-light" onclick="location.reload()">Reintentar</button>`;
 }
 function showLogin(){platformRequired()}
 function showRegister(){platformRequired()}
@@ -1740,7 +1741,7 @@ function renderModule(i){ if(window.renderModuleCloud) return window.renderModul
 function completeModule(i){ alert("El avance se acredita al realizar todas las actividades obligatorias del módulo."); }
 function updateProgress(){ if(window.updateProgressCloud) return window.updateProgressCloud(); }
 
-/* ADMIN — los datos se cargan exclusivamente desde Supabase mediante js/cloud.js */
+/* ADMIN — los datos se cargan exclusivamente desde el servidor propio mediante js/cloud.js */
 function showAdmin(){platformRequired()}
 function exportCSV(){platformRequired()}
 
@@ -2279,21 +2280,13 @@ if(_origStartApp){
 
 </script>
 
-<script>
-// Refuerzo de navegación inicial: garantiza acceso aunque el navegador bloquee algún onclick inline.
-document.addEventListener('DOMContentLoaded',function(){
-  var btns=document.querySelectorAll('#hero .actions button');
-  if(btns[0]) btns[0].addEventListener('click',function(e){e.preventDefault(); if(typeof guestAccess==='function') guestAccess();});
-  if(btns[1]) btns[1].addEventListener('click',function(e){e.preventDefault(); if(typeof showLogin==='function') showLogin();});
-  if(btns[2]) btns[2].addEventListener('click',function(e){e.preventDefault(); if(typeof showRegister==='function') showRegister();});
-});
-</script>
+
 <!-- Backend multiusuario y diploma verificable -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="config.js?v=410"></script>
-<script src="js/analytics.js?v=410"></script>
-<script src="js/pwa.js?v=410"></script>
-<script src="js/cloud.js?v=410"></script>
+<script src="config.js?v=500"></script>
+<script src="js/analytics.js?v=500"></script>
+<script src="js/pwa.js?v=500"></script>
+<script src="js/cloud.js?v=500"></script>
 </body>
 </html>
