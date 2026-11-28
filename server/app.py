@@ -162,8 +162,11 @@ def exam(body:dict,req:Request):
     answers=body.get("answers")
     if not isinstance(answers,list) or len(answers)!=20 or any(type(x) is not int or x not in range(4) for x in answers): raise HTTPException(400,"Respuestas inválidas")
     # La clave se instala en un archivo privado del servidor, nunca en el frontend.
-    key=json.loads(os.environ["GUIA_EXAM_KEY"])
-    if len(key)!=20 or any(type(x) is not int or x not in range(4) for x in key): raise HTTPException(503,"Configuración académica inválida")
+    try:
+        key=json.loads(os.environ["GUIA_EXAM_KEY"])
+    except (KeyError, ValueError):
+        raise HTTPException(503,"Configuración académica pendiente")
+    if not isinstance(key,list) or len(key)!=20 or any(type(x) is not int or x not in range(4) for x in key): raise HTTPException(503,"Configuración académica inválida")
     with db() as c:
         u=user(c,req); uid=u["id"]
         if u["is_admin"]: raise HTTPException(403,"Cuenta administrativa")
