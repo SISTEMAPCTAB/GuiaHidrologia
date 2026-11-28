@@ -1,0 +1,20 @@
+[Unit]
+Description=Guia Hidrologia AMH (servicio independiente)
+After=network.target
+
+[Service]
+User=guia-hidrologia
+Group=guia-hidrologia
+WorkingDirectory=/opt/guia-hidrologia
+EnvironmentFile=/etc/guia-hidrologia.env
+ExecStart=/opt/guia-hidrologia/.venv/bin/uvicorn server.app:app --host 127.0.0.1 --port 8765
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/guia-hidrologia
+
+[Install]
+WantedBy=multi-user.target
