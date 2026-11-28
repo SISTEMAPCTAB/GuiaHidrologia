@@ -1,0 +1,16 @@
+[Unit]
+Description=Respaldo SQLite de la Guia Hidrologia
+
+[Service]
+Type=oneshot
+User=guia-hidrologia
+Group=guia-hidrologia
+WorkingDirectory=/opt/guia-hidrologia
+EnvironmentFile=/etc/guia-hidrologia.env
+ExecStart=/opt/guia-hidrologia/.venv/bin/python -m server.manage backup
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/guia-hidrologia
