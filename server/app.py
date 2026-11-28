@@ -39,6 +39,7 @@ def init():
         CREATE TABLE IF NOT EXISTS activities(user_id TEXT REFERENCES users(id),module_index INTEGER,activity_id TEXT,completed_at TEXT,PRIMARY KEY(user_id,module_index,activity_id));
         CREATE TABLE IF NOT EXISTS attempts(id INTEGER PRIMARY KEY,user_id TEXT REFERENCES users(id),score INTEGER,correct_count INTEGER,total_questions INTEGER,approved INTEGER,created_at TEXT);
         CREATE TABLE IF NOT EXISTS certificates(user_id TEXT PRIMARY KEY REFERENCES users(id),folio TEXT UNIQUE,course_code TEXT,score INTEGER,issued_at TEXT);
+        CREATE TABLE IF NOT EXISTS exam_forms(user_id TEXT PRIMARY KEY REFERENCES users(id),form_id TEXT NOT NULL,questions TEXT NOT NULL,created INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS throttles(key TEXT PRIMARY KEY,window INTEGER,count INTEGER);
         """)
 init()
@@ -153,25 +154,67 @@ def activity(body:dict,req:Request):
         if u["is_admin"]: raise HTTPException(403,"Cuenta administrativa")
         c.execute("BEGIN IMMEDIATE")
         if i>0 and i-1 not in state(c,uid)["completed_modules"]: raise HTTPException(403,"Completa el módulo anterior")
+        if a=="mini":
+            try: mini=json.loads(os.environ["GUIA_MINI_KEY"])
+            except (KeyError,ValueError): raise HTTPException(503,"Mini evaluación pendiente de configuración")
+            if not isinstance(mini,list) or len(mini)!=18 or any(type(x) is not int or x not in range(4) for x in mini): raise HTTPException(503,"Mini evaluación no configurada")
+            answer=body.get("answer")
+            if type(answer) is not int or answer!=mini[i]: raise HTTPException(400,"Respuesta incorrecta")
         c.execute("INSERT OR IGNORE INTO activities VALUES(?,?,?,?)",(uid,i,a,now()))
         c.execute("UPDATE users SET last_access_at=? WHERE id=?",(now(),uid))
         return state(c,uid)
+
+def private_bank():
+    try:
+        bank=json.loads(Path(os.environ["GUIA_EXAM_BANK"]).read_text())
+        if not isinstance(bank,list) or len(bank)<60: raise ValueError()
+        for q in bank:
+            if not isinstance(q["q"],str) or not q["q"].strip() or not isinstance(q["o"],list) or len(q["o"])!=4 or any(not isinstance(x,str) or not x.strip() for x in q["o"]) or len(set(q["o"]))!=4 or type(q["a"]) is not int or q["a"] not in range(4): raise ValueError()
+        if len({q["q"].strip().casefold() for q in bank})!=len(bank): raise ValueError()
+        return bank
+    except (OSError,KeyError,ValueError,TypeError):
+        raise HTTPException(503,"Banco académico pendiente de configuración")
+
+def exam_access(c,req):
+    u=user(c,req); uid=u["id"]
+    if u["is_admin"]: raise HTTPException(403,"Cuenta administrativa")
+    p=state(c,uid)
+    if len(p["completed_modules"])!=18: raise HTTPException(403,"Completa los 18 módulos")
+    if p["certificate"]: raise HTTPException(409,"Ya tienes un diploma. Consulta tu folio.")
+    if p["attempts"]:
+        last=datetime.fromisoformat(p["attempts"][0]["created_at"]).timestamp()
+        if time.time()-last<300: raise HTTPException(429,"Espera cinco minutos desde el último intento.")
+    return uid
+
+@app.get("/exam/form")
+def exam_form(req:Request):
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        uid=exam_access(c,req)
+        row=c.execute("SELECT * FROM exam_forms WHERE user_id=?",(uid,)).fetchone()
+        if row and int(time.time())-row["created"]<7200:
+            form_id=row["form_id"]; questions=json.loads(row["questions"])
+        else:
+            rng=secrets.SystemRandom()
+            questions=[]
+            for q in rng.sample(private_bank(),20):
+                order=list(range(4)); rng.shuffle(order)
+                questions.append({"q":q["q"],"o":[q["o"][j] for j in order],"a":order.index(q["a"])})
+            form_id=secrets.token_urlsafe(24)
+            c.execute("INSERT OR REPLACE INTO exam_forms VALUES(?,?,?,?)",(uid,form_id,json.dumps(questions,ensure_ascii=False),int(time.time())))
+        return {"form_id":form_id,"questions":[{"q":q["q"],"o":q["o"]} for q in questions]}
 
 @app.post("/exam")
 def exam(body:dict,req:Request):
     answers=body.get("answers")
     if not isinstance(answers,list) or len(answers)!=20 or any(type(x) is not int or x not in range(4) for x in answers): raise HTTPException(400,"Respuestas inválidas")
-    # La clave se instala en un archivo privado del servidor, nunca en el frontend.
-    try:
-        key=json.loads(os.environ["GUIA_EXAM_KEY"])
-    except (KeyError, ValueError):
-        raise HTTPException(503,"Configuración académica pendiente")
-    if not isinstance(key,list) or len(key)!=20 or any(type(x) is not int or x not in range(4) for x in key): raise HTTPException(503,"Configuración académica inválida")
     with db() as c:
-        u=user(c,req); uid=u["id"]
-        if u["is_admin"]: raise HTTPException(403,"Cuenta administrativa")
         c.execute("BEGIN IMMEDIATE")
-        if len(state(c,uid)["completed_modules"])!=18: raise HTTPException(403,"Completa los 18 módulos")
+        uid=exam_access(c,req)
+        row=c.execute("SELECT * FROM exam_forms WHERE user_id=?",(uid,)).fetchone()
+        if not row or row["form_id"]!=body.get("form_id") or int(time.time())-row["created"]>=7200: raise HTTPException(409,"Evaluación vencida. Abre nuevamente el módulo de examen.")
+        key=[q["a"] for q in json.loads(row["questions"])]
+        c.execute("DELETE FROM exam_forms WHERE user_id=?",(uid,))
         correct=sum(a==b for a,b in zip(answers,key)); score=correct*5; approved=score>=80; date=now()
         c.execute("INSERT INTO attempts(user_id,score,correct_count,total_questions,approved,created_at) VALUES(?,?,?,?,?,?)",(uid,score,correct,20,int(approved),date))
         if approved:
