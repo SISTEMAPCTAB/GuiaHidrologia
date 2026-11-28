@@ -74,7 +74,7 @@
   } else if(b)b.remove();
   const n=document.getElementById('networkStatus');
   if(n)n.textContent=navigator.onLine
-    ?'Conectado · avance sincronizado con Supabase'
+    ?'Conectado · avance sincronizado con el servidor propio'
     :'Sin conexión · las acreditaciones quedan bloqueadas';
  }
 
