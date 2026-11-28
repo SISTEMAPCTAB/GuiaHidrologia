@@ -1,0 +1,19 @@
+# SOLO EJEMPLO. No copiar sin revisar configuración vigente y conflictos.
+# Incluir únicamente en el virtual host HTTPS autorizado.
+location = /guia-hidrologia { return 308 /guia-hidrologia/; }
+location ^~ /guia-hidrologia/api/ {
+    client_max_body_size 32k;
+    proxy_pass http://127.0.0.1:8765/;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_read_timeout 30s;
+    add_header Cache-Control "no-store" always;
+}
+location ^~ /guia-hidrologia/ {
+    alias /opt/guia-hidrologia/public/;
+    index index.html;
+    autoindex off;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+}
