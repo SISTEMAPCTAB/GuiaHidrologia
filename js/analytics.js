@@ -1,8 +1,12 @@
 (function(){
  const id=(window.AMH_CONFIG||{}).GA4_MEASUREMENT_ID||'';
- if(!/^G-[A-Z0-9]+$/i.test(id)||id==='G-XXXXXXXXXX') return;
- const s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id='+encodeURIComponent(id);document.head.appendChild(s);
- window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments)};gtag('js',new Date());
- gtag('config',id,{send_page_view:true,allow_google_signals:false});
- window.amhTrack=function(name,params={}){try{gtag('event',name,params)}catch(_){}};
+ if(!/^G-[A-Z0-9]+$/i.test(id)||id==='G-XXXXXXXXXX')return;
+ const key='amh-guia-analytics-consent-v1';let enabled=false;
+ const allowed={sign_up:['method'],login:['method'],module_view:['module_index','module_name'],module_complete:['module_index'],exam_submit:['approved'],certificate_qualified:[],certificate_view:[]};
+ window.amhTrack=function(name,params={}){if(!enabled||!Object.hasOwn(allowed,name))return;const safe={};for(const k of allowed[name])if(Object.hasOwn(params,k))safe[k]=params[k];window.gtag('event',name,safe)};
+ function start(){if(enabled)return;enabled=true;window['ga-disable-'+id]=false;window.dataLayer=window.dataLayer||[];window.gtag=function(){window.dataLayer.push(arguments)};window.gtag('js',new Date());window.gtag('config',id,{send_page_view:false,allow_google_signals:false,allow_ad_personalization_signals:false});window.gtag('event','page_view',{page_location:location.origin+location.pathname,page_referrer:''});const s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id='+encodeURIComponent(id);document.head.appendChild(s)}
+ function save(v){try{localStorage.setItem(key,v)}catch(_){}}
+ function read(){try{return localStorage.getItem(key)}catch(_){return null}}
+ function choose(){const old=document.getElementById('amhAnalyticsNotice');if(old)return;const d=document.createElement('section');d.id='amhAnalyticsNotice';d.style.cssText='position:fixed;bottom:12px;left:12px;right:12px;max-width:620px;margin:auto;padding:16px;background:white;color:#0a2540;border:1px solid #94a3b8;border-radius:12px;z-index:10000;box-shadow:0 4px 24px #0003';d.innerHTML='<p>¿Permites estadísticas anónimas de uso mediante Google Analytics? La guía funciona sin aceptarlas. No enviamos nombres, correos ni respuestas.</p><button type="button" class="btn-primary">Aceptar estadísticas</button> <button type="button" class="btn-light">No aceptar</button>';const b=d.querySelectorAll('button');b[0].onclick=()=>{save('yes');start();d.remove()};b[1].onclick=()=>{save('no');enabled=false;window['ga-disable-'+id]=true;d.remove()};document.body.append(d)}
+ document.addEventListener('DOMContentLoaded',()=>{if(read()==='yes')start();else if(read()!=='no')choose();const b=document.createElement('button');b.type='button';b.textContent='Preferencias de estadísticas';b.style.cssText='display:block;margin:12px auto';b.onclick=choose;document.body.append(b)})
 })();
