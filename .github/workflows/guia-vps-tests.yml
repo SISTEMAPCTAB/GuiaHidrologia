@@ -1,13 +1,13 @@
 name: Pruebas aisladas de la guía VPS
 on:
   push:
-    branches: [migracion-vps-ga4]
+    branches: [integridad-academica]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   test:
-    if: github.ref == 'refs/heads/migracion-vps-ga4'
+    if: github.ref == 'refs/heads/integridad-academica'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -60,7 +60,7 @@ jobs:
           PY
 
   browser:
-    if: github.ref == 'refs/heads/migracion-vps-ga4'
+    if: github.ref == 'refs/heads/integridad-academica'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -85,7 +85,9 @@ jobs:
           export GUIA_DB="$TMP/test.sqlite3"
           export GUIA_PREFIX=/guia-hidrologia
           export GUIA_ORIGIN=https://localhost:8765
-          export GUIA_EXAM_KEY='[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]'
+          export GUIA_EXAM_BANK="$TMP/bank.json"
+          export GUIA_MINI_KEY='[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]'
+          python -c 'import json,os; open(os.environ["GUIA_EXAM_BANK"],"w").write(json.dumps([{"q":f"Pregunta ficticia {i}","o":["A","B","C","D"],"a":0} for i in range(60)]))'
           openssl req -x509 -newkey rsa:2048 -nodes -keyout "$TMP/key.pem" -out "$TMP/cert.pem" -days 1 -subj /CN=localhost
           python -m uvicorn tests.browser_server:app --host 127.0.0.1 --port 8765 --ssl-keyfile "$TMP/key.pem" --ssl-certfile "$TMP/cert.pem" > "$TMP/server.log" 2>&1 &
           PID=$!
@@ -105,7 +107,7 @@ jobs:
 
   package:
     needs: [test, browser]
-    if: github.ref == 'refs/heads/migracion-vps-ga4'
+    if: github.ref == 'refs/heads/integridad-academica'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
